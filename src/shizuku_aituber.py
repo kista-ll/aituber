@@ -439,10 +439,6 @@ def get_next_twitch_comment(comment_queue: Optional[queue.Queue]) -> Optional[di
         return None
 
 
-def has_queued_item(item_queue: Optional[queue.Queue]) -> bool:
-    return item_queue is not None and not item_queue.empty()
-
-
 def get_next_screen_event(event_queue: Optional[queue.Queue]):
     if event_queue is None:
         return None
@@ -897,44 +893,8 @@ def main():
 
     comment_queue = None
     twitch_reader = None
-    if CFG.twitch_comment_enabled:
-        if TwitchCommentReader is None:
-            print(f"[Twitch] import failed. Twitch disabled: {TWITCH_IMPORT_ERROR}", flush=True)
-        else:
-            comment_queue = queue.Queue()
-            twitch_reader = TwitchCommentReader(CONFIG_MODULE, comment_queue)
-            try:
-                twitch_reader.start()
-            except Exception as e:
-                print(f"[Twitch] start failed. Twitch disabled: {e}", flush=True)
-                twitch_reader = None
-                comment_queue = None
-
     screen_event_queue = None
     screen_detector = None
-    if CFG.screen_event_enabled:
-        if ScreenEventDetector is None:
-            print(f"[SCREEN] disabled reason=import_failed error={SCREEN_IMPORT_ERROR}", flush=True)
-        else:
-            screen_event_queue = queue.Queue()
-            screen_detector = ScreenEventDetector(CFG, screen_event_queue)
-            screen_detector.start()
-    else:
-        print("[SCREEN] disabled", flush=True)
-
-    try:
-        print("[WARMUP] LLM...", flush=True)
-        _ = llm.chat("短く挨拶して。")
-        print("[WARMUP] TTS...", flush=True)
-        _ = tts.synthesize_wav_bytes("起動しました。")
-        print("[WARMUP] done", flush=True)
-    except Exception as e:
-        print(f"[WARMUP] skipped: {e}", flush=True)
-
-    state = RuntimeState(
-        last_user_interaction_time=time.monotonic(),
-        last_assistant_speech_time=time.monotonic()
-    )
 
     def speak_with_llm(user_text: str, label: str, response_mode: str = "normal") -> None:
         t2 = t()
@@ -959,21 +919,16 @@ def main():
             state.last_twitch_comment_time = state.last_assistant_speech_time
 
     def try_handle_twitch_comment() -> bool:
-        if not CFG.twitch_comment_priority:
+        now = time.monotonic()
+        if not is_cooldown_ready(now, state.last_assistant_speech_time, CFG.ai_speech_cooldown_sec):
+            return False
+        if not is_cooldown_ready(now, state.last_twitch_comment_time, CFG.twitch_comment_cooldown_sec):
             return False
 
         comment = get_next_twitch_comment(comment_queue)
         if comment is None:
             return False
-
-        now = time.monotonic()
         user_text = format_twitch_comment_for_llm(comment)
-        if not is_cooldown_ready(now, state.last_assistant_speech_time, CFG.ai_speech_cooldown_sec):
-            print("[SKIP] Twitch comment: AI speech cooldown", flush=True)
-            return False
-        if not is_cooldown_ready(now, state.last_twitch_comment_time, CFG.twitch_comment_cooldown_sec):
-            print("[SKIP] Twitch comment: comment cooldown", flush=True)
-            return False
 
         print(f"視聴者: {user_text}", flush=True)
         state.last_user_interaction_time = now
@@ -997,10 +952,6 @@ def main():
     def try_handle_screen_event() -> bool:
         event = get_next_screen_event(screen_event_queue)
         if event is None:
-            return False
-
-        if has_queued_item(comment_queue):
-            print("[SKIP] screen_event priority lower than twitch_comment", flush=True)
             return False
 
         now = time.monotonic()
@@ -1056,9 +1007,47 @@ def main():
         return True
 
     try:
+        if CFG.twitch_comment_enabled:
+            if TwitchCommentReader is None:
+                print(f"[Twitch] import failed. Twitch disabled: {TWITCH_IMPORT_ERROR}", flush=True)
+            else:
+                comment_queue = queue.Queue()
+                twitch_reader = TwitchCommentReader(CONFIG_MODULE, comment_queue)
+                try:
+                    twitch_reader.start()
+                except Exception as e:
+                    print(f"[Twitch] start failed. Twitch disabled: {e}", flush=True)
+                    twitch_reader.stop()
+                    twitch_reader = None
+                    comment_queue = None
+
+        if CFG.screen_event_enabled:
+            if ScreenEventDetector is None:
+                print(f"[SCREEN] disabled reason=import_failed error={SCREEN_IMPORT_ERROR}", flush=True)
+            else:
+                screen_event_queue = queue.Queue()
+                screen_detector = ScreenEventDetector(CFG, screen_event_queue)
+                screen_detector.start()
+        else:
+            print("[SCREEN] disabled", flush=True)
+
+        try:
+            print("[WARMUP] LLM...", flush=True)
+            _ = llm.chat("短く挨拶して。")
+            print("[WARMUP] TTS...", flush=True)
+            _ = tts.synthesize_wav_bytes("起動しました。")
+            print("[WARMUP] done", flush=True)
+        except Exception as e:
+            print(f"[WARMUP] skipped: {e}", flush=True)
+
+        state = RuntimeState(
+            last_user_interaction_time=time.monotonic(),
+            last_assistant_speech_time=time.monotonic()
+        )
+
         while True:
             try:
-                if try_handle_twitch_comment():
+                if CFG.twitch_comment_priority and try_handle_twitch_comment():
                     continue
 
                 if try_handle_screen_event():
@@ -1067,11 +1056,14 @@ def main():
                 audio = record_utterance(CFG)
                 now = time.monotonic()
 
-                if try_handle_twitch_comment():
+                if CFG.twitch_comment_priority and try_handle_twitch_comment():
                     continue
 
                 if audio is None:
                     if try_handle_screen_event():
+                        continue
+
+                    if not CFG.twitch_comment_priority and try_handle_twitch_comment():
                         continue
 
                     if CFG.silent_reaction_enabled:
@@ -1115,7 +1107,7 @@ def main():
 
                 print(f"あなた: {user_text}", flush=True)
 
-                if try_handle_twitch_comment():
+                if CFG.twitch_comment_priority and try_handle_twitch_comment():
                     print("[SKIP] streamer speech priority lower than twitch_comment", flush=True)
                     continue
 
@@ -1180,10 +1172,12 @@ def main():
                 print(f"\nエラー: {e}\n", flush=True)
                 time.sleep(0.5)
     finally:
-        if screen_detector is not None:
-            screen_detector.stop()
-        if twitch_reader is not None:
-            twitch_reader.stop()
+        try:
+            if screen_detector is not None:
+                screen_detector.stop()
+        finally:
+            if twitch_reader is not None:
+                twitch_reader.stop()
 
 
 if __name__ == "__main__":

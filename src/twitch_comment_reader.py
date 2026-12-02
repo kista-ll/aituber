@@ -1,4 +1,5 @@
 import socket
+import ssl
 import threading
 import queue
 import re
@@ -55,54 +56,61 @@ class TwitchCommentReader:
         print("[Twitch] Stopped Twitch comment reader.")
 
     def _run(self):
+        tls_context = ssl.create_default_context()
         while self.running:
             try:
-                self.sock = socket.socket()
-                self.sock.settimeout(300) # Keepalive timeout
-                self.sock.connect(('irc.chat.twitch.tv', 6667))
-                
-                token = self.config.TWITCH_ACCESS_TOKEN
-                if not token.startswith('oauth:'):
-                    token = f"oauth:{token}"
-                
-                # Nickname using TWITCH_BOT_USERNAME
-                nick = self.config.TWITCH_BOT_USERNAME.lower()
-                channel = f"#{self.config.TWITCH_CHANNEL_NAME.lower()}"
-                
-                self.sock.send(f"PASS {token}\r\n".encode('utf-8'))
-                self.sock.send(f"NICK {nick}\r\n".encode('utf-8'))
-                self.sock.send(f"JOIN {channel}\r\n".encode('utf-8'))
-                
-                buffer = ""
-                while self.running:
-                    try:
-                        resp = self.sock.recv(2048).decode('utf-8', errors='ignore')
-                        if not resp:
+                host = "irc.chat.twitch.tv"
+                with socket.create_connection((host, 6697), timeout=10) as raw_socket:
+                    with tls_context.wrap_socket(raw_socket, server_hostname=host) as secure_socket:
+                        if not self.running:
                             break
-                        
-                        if getattr(self.config, 'TWITCH_DEBUG_LOG', False):
-                            print(f"[Twitch Debug] {resp.strip()}")
-                            
-                        buffer += resp
-                        while "\r\n" in buffer:
-                            line, buffer = buffer.split("\r\n", 1)
-                            self._process_line(line)
-                    except socket.timeout:
-                        # Continue to keep the loop going if just timed out
-                        continue
-                    except socket.error:
-                        break
+                        self.sock = secure_socket
+                        secure_socket.settimeout(300)
+                        token = self.config.TWITCH_ACCESS_TOKEN
+                        if not token.startswith('oauth:'):
+                            token = f"oauth:{token}"
+
+                        # Nickname using TWITCH_BOT_USERNAME
+                        nick = self.config.TWITCH_BOT_USERNAME.lower()
+                        channel = f"#{self.config.TWITCH_CHANNEL_NAME.lower()}"
+
+                        self.sock.sendall(f"PASS {token}\r\n".encode('utf-8'))
+                        self.sock.sendall(f"NICK {nick}\r\n".encode('utf-8'))
+                        self.sock.sendall(f"JOIN {channel}\r\n".encode('utf-8'))
+
+                        buffer = b""
+                        while self.running:
+                            try:
+                                resp = self.sock.recv(2048)
+                                if not resp:
+                                    break
+
+                                if getattr(self.config, 'TWITCH_DEBUG_LOG', False):
+                                    print(f"[Twitch Debug] {resp.decode('utf-8', errors='replace').strip()}")
+
+                                buffer += resp
+                                while b"\r\n" in buffer:
+                                    line, buffer = buffer.split(b"\r\n", 1)
+                                    self._process_line(line.decode("utf-8", errors="replace"))
+                            except socket.timeout:
+                                # Continue to keep the loop going if just timed out
+                                continue
+                            except socket.error:
+                                break
             except Exception as e:
                 if self.running:
                     print(f"[Twitch] Connection error: {e}")
             
+            finally:
+                self.sock = None
+
             if self.running:
                 print("[Twitch] Disconnected. Reconnecting in 5 seconds...")
                 time.sleep(5)
 
     def _process_line(self, line):
         if line.startswith('PING'):
-            self.sock.send(f"PONG {line.split()[1]}\r\n".encode('utf-8'))
+            self.sock.sendall(f"PONG {line.split()[1]}\r\n".encode('utf-8'))
             return
 
         match = re.match(r'^:([^!]+)!.* PRIVMSG #[^ ]+ :(.*)', line)
