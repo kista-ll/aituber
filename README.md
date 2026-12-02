@@ -153,12 +153,12 @@ Phase7の低頻度キャラ崩壊モードは実装済みですが、既定で�
 
 ## Twitchコメント優先
 
-`TWITCH_COMMENT_ENABLED = True` の場合、Twitchコメントreaderを起動し、コメントqueueをメインループで確認します。コメントがある場合は音声入力より先にLLM/TTSへ渡します。Twitchを無効にしている場合は従来通り音声入力だけで動作します。
+`TWITCH_COMMENT_ENABLED = True` の場合、Twitchコメントreaderを起動し、コメントキューをメインループで確認します。IRC接続には証明書を検証するTLS（ポート6697）を使います。クールダウン中に受信したコメントはキューに保持します。
 
 | 設定名 | 初期値 | 役割・変更例 |
 | --- | --- | --- |
 | `TWITCH_COMMENT_ENABLED` | `False` | Twitchコメント取得のON/OFFです。 |
-| `TWITCH_COMMENT_PRIORITY` | `True` | Twitchコメントを音声入力より優先します。 |
+| `TWITCH_COMMENT_PRIORITY` | `True` | `True` では応答可能なコメントを画面イベント・配信者の発話より優先します。`False` では、発話がなく、処理できる画面イベントもないときにコメントを処理します。 |
 | `TWITCH_COMMENT_COOLDOWN_SEC` | `3.0` | Twitchコメント応答の最短間隔です。 |
 
 ## GAME_MODE
@@ -397,6 +397,9 @@ OCRによる武器カテゴリ分岐は実験機能です。現時点ではOCR�
 
 ### 武器名テンプレート比較（実験機能）
 
+静止画・録画の評価ツールは独自の既定値を使います。実配信設定と比較する場合は、実際に使うブキ名領域と前処理を `--weapon-roi` と `--weapon-preprocess-mode` で指定します。候補の採用件数を記録し、正答率を出す場合は画像に表示されたブキ名と照合します。
+
+
 OCRで武器名を読む代わりに、死亡表示内の武器名ROIを切り出し、既知の武器名テンプレート画像と比較できます。これは任意文字列OCRではなく、既知候補から選ぶ画像分類として扱います。既定では `DEATH_EVENT_WEAPON_MATCH_ENABLED = False` です。まずはCSVとdebug画像で精度を確認してください。
 
 Phase Cでは `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS = True` の時だけ、`accepted=True`になった高信頼なテンプレート結果を武器カテゴリ固定文へ接続します。`low_score`、`low_margin`、テンプレート未登録、ROI未設定の場合は武器名を推測せず、従来の死亡状況別固定文へフォールバックします。武器名そのものを発話で断定することはありません。
@@ -612,7 +615,7 @@ python tools\evaluate_screen_event_video.py C:\Users\y-aka\Videos\splatoon_battl
 3. `python src\shizuku_aituber.py` を起動します。
 4. 起動時に `[SCREEN] enabled` と `[SCREEN] capture started` が出ることを確認します。
 5. 死亡表示が出たときに `[SCREEN] detected type=death` と `[EVENT] source=screen_event` が出て、固定文が再生されることを確認します。
-6. Twitchコメントがある場合は `[SKIP] screen_event priority lower than twitch_comment` となり、コメント優先になることを確認します。
+6. Twitch連携を有効にしている場合はテストコメントを送ります。受信ログ `[COMMENT]` と応答ログを確認します。優先設定が有効でコメントと画面イベントの両方が待機している場合は、応答可能なコメントが先に処理されることを確認します。
 7. `SCREEN_EVENT_ENABLED = False` に戻すと `[SCREEN] disabled` だけになり、画面検出は停止します。
 
 ### 注意事項
@@ -697,7 +700,8 @@ Ctrl + C
 ```
 ### 7. トラブルシュート
 #### マイクが反応しない
-* INPUT_DEVICEが間違っている
+* `INPUT_DEVICE` が利用中の入力と一致するか確認します。
+* 文字起こしは出るのに応答しない場合は、`SHIZUKU_ADDRESS_STRONG_KEYWORDS` に含まれる名前で話しかけます。
 #### 音が出ない
 * OUTPUT_DEVICEが間違っている
 * Voicemeeter設定を確認
