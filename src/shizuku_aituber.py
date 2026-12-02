@@ -84,7 +84,7 @@ def config_value(name, default):
 
 
 AI_SPEECH_COOLDOWN_SEC = config_value("AI_SPEECH_COOLDOWN_SEC", 8.0)
-_STT_HOTWORDS = config_value("STT_HOTWORDS", ("しずく", "月野しずく", "しずくちゃん"))
+_STT_HOTWORDS = config_value("STT_HOTWORDS", ("月野しずく", "しずくちゃん"))
 if isinstance(_STT_HOTWORDS, str):
     STT_HOTWORDS = (_STT_HOTWORDS.strip(),) if _STT_HOTWORDS.strip() else ()
 else:
@@ -1023,6 +1023,7 @@ def main():
         use_screen_reaction_selector = (
             CFG.death_event_use_context_reactions
             or CFG.death_event_use_weapon_category_reactions
+            or CFG.death_event_use_weapon_template_reactions
         )
         if use_screen_reaction_selector and select_death_reaction is not None:
             reaction = select_death_reaction(details, CFG)
@@ -1030,6 +1031,7 @@ def main():
                 print(
                     f"[SCREEN] normalized_ocr_text={reaction.get('normalized_ocr_text', '')} "
                     f"weapon_category={reaction.get('weapon_category', 'unknown')} "
+                    f"weapon_id={reaction.get('weapon_id', '')} "
                     f"emotion_category={reaction.get('emotion_category', 'generic')} "
                     f"reaction_source={reaction.get('reaction_source', '')} "
                     f"matched_keywords={','.join(reaction.get('matched_keywords', ()))} "
@@ -1112,6 +1114,10 @@ def main():
                     continue
 
                 print(f"あなた: {user_text}", flush=True)
+
+                if try_handle_twitch_comment():
+                    print("[SKIP] streamer speech priority lower than twitch_comment", flush=True)
+                    continue
 
                 now = time.monotonic()
                 if decide_streamer_response is None:

@@ -136,5 +136,71 @@
     "display_name": "クイックボム",
     "category": "bomb",
     "template_path": "assets/templates/weapons/quick_bomb_20260711_04.png"
+  },
+  {
+    "id": "lact_450",
+    "display_name": "LACT-450",
+    "category": "stringer",
+    "template_path": "assets/templates/weapons/lact_450_20260823.png"
+  },
+  {
+    "id": "nice_dama",
+    "display_name": "ナイスダマ",
+    "category": "special",
+    "template_path": "assets/templates/weapons/nice_dama_20260823.png"
+  },
+  {
+    "id": "ninety_six_deco_rg",
+    "display_name": ".96デコ-RG",
+    "category": "shooter",
+    "template_path": "assets/templates/weapons/ninety_six_deco_rg_20260823.png"
+  },
+  {
+    "id": "jim_wiper",
+    "display_name": "ジムワイパー",
+    "category": "splatana",
+    "template_path": "assets/templates/weapons/jim_wiper_20260823.png"
+  },
+  {
+    "id": "hero_shooter_replica",
+    "display_name": "ヒーローシューター レプリカ",
+    "category": "shooter",
+    "template_path": "assets/templates/weapons/hero_shooter_replica_20260823.png"
+  },
+  {
+    "id": "drive_wiper",
+    "display_name": "ドライブワイパー",
+    "category": "splatana",
+    "template_path": "assets/templates/weapons/drive_wiper_20260824_211748.png"
+  },
+  {
+    "id": "ultra_shot",
+    "display_name": "ウルトラショット",
+    "category": "special",
+    "template_path": "assets/templates/weapons/ultra_shot_20260824_211533.png"
+  },
+  {
+    "id": "ultra_shot",
+    "display_name": "ウルトラショット",
+    "category": "special",
+    "template_path": "assets/templates/weapons/ultra_shot_20260824_211338.png"
+  },
+  {
+    "id": "ultra_shot",
+    "display_name": "ウルトラショット",
+    "category": "special",
+    "template_path": "assets/templates/weapons/ultra_shot_20260824_210450.png"
+  },
+  {
+    "id": "splat_maneuver_collab",
+    "display_name": "スプラマニューバーコラボ",
+    "category": "maneuver",
+    "template_path": "assets/templates/weapons/splat_maneuver_collab_20260824_211505.png"
+  },
+  {
+    "id": "tri_stringer_collab",
+    "display_name": "トライストリンガーコラボ",
+    "category": "stringer",
+    "template_path": "assets/templates/weapons/tri_stringer_collab_20260824_210644.png"
   }
 ]

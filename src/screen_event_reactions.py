@@ -411,9 +411,46 @@ def select_death_context_reaction(cfg) -> Dict[str, Any]:
 def select_death_reaction(event_details: dict, cfg) -> Dict[str, Any]:
     use_context = bool(getattr(cfg, "death_event_use_context_reactions", True))
     use_weapon_category = bool(getattr(cfg, "death_event_use_weapon_category_reactions", False))
+    use_weapon_template = bool(getattr(cfg, "death_event_use_weapon_template_reactions", False))
+    details = event_details or {}
+
+    if use_weapon_template and bool(details.get("weapon_match_accepted", False)):
+        weapon_category = str(details.get("weapon_match_category", "") or "").strip()
+        weapon_id = str(details.get("weapon_match_weapon_id", "") or "").strip()
+        display_name = str(details.get("weapon_match_display_name", "") or "").strip()
+        if weapon_category:
+            emotion_category = choose_death_emotion_category(weapon_category)
+            reactions_by_category = _get_mapping(
+                cfg,
+                "death_event_reactions_by_category",
+                DEFAULT_DEATH_EVENT_REACTIONS_BY_CATEGORY,
+            )
+            phrase, reaction_source = _choose_phrase(
+                reactions_by_category,
+                weapon_category,
+                emotion_category,
+            )
+            if phrase and reaction_source == "category_fixed_phrase":
+                reaction_source = "weapon_template_fixed_phrase"
+            return {
+                "phrase": phrase,
+                "weapon_category": weapon_category,
+                "weapon_id": weapon_id,
+                "weapon_display_name": display_name,
+                "emotion_category": emotion_category,
+                "reaction_source": reaction_source,
+                "normalized_ocr_text": "",
+                "matched_keywords": tuple(value for value in (weapon_id, display_name) if value),
+                "category_reason": "weapon_template_match",
+            }
+
     if not use_weapon_category:
         if use_context:
-            return select_death_context_reaction(cfg)
+            reaction = select_death_context_reaction(cfg)
+            if use_weapon_template:
+                template_reason = str(details.get("weapon_match_reason", "unavailable") or "unavailable")
+                reaction["category_reason"] = f"weapon_template_{template_reason}"
+            return reaction
         return {
             "phrase": "",
             "weapon_category": "unknown",
@@ -424,7 +461,6 @@ def select_death_reaction(event_details: dict, cfg) -> Dict[str, Any]:
             "category_reason": "category_disabled",
         }
 
-    details = event_details or {}
     ocr_reason = str(details.get("ocr_reason", "") or "")
     ocr_text = str(details.get("ocr_text", "") or "")
     ocr_confidence = float(details.get("ocr_confidence", 0.0) or 0.0)

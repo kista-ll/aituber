@@ -16,7 +16,7 @@ END_SILENCE_SECONDS = 0.7
 WHISPER_MODEL_SIZE = "medium"   # small/medium
 WHISPER_DEVICE = "cuda"        # "cuda" or "cpu"
 WHISPER_COMPUTE_TYPE = "float16"
-STT_HOTWORDS = ("しずく", "月野しずく", "しずくちゃん")
+STT_HOTWORDS = ("月野しずく", "しずくちゃん")
 
 # --- LLM (Ollama) ---
 OLLAMA_BASE_URL = "http://127.0.0.1:11434"
@@ -279,13 +279,13 @@ DEATH_EVENT_UNKNOWN_LLM_COOLDOWN_SEC = 60.0
 DEATH_EVENT_WEAPON_MATCH_ENABLED = False  # OCR代替の武器名テンプレート比較。まずはCSV/debug検証用です。
 DEATH_EVENT_WEAPON_TEMPLATE_DIR = "assets/templates/weapons"
 DEATH_EVENT_WEAPON_TEMPLATE_METADATA_PATH = "assets/templates/weapons/weapons.json"
-DEATH_EVENT_WEAPON_NAME_ROI = None  # 例: (0.40, 0.30, 0.62, 0.45)。未設定なら比較しません。
+DEATH_EVENT_WEAPON_NAME_ROI = None  # 例: (0.36, 0.325, 0.66, 0.39)。未設定なら比較しません。
 DEATH_EVENT_WEAPON_NAME_ROI_OBS = None
 DEATH_EVENT_WEAPON_PREPROCESS_MODE = "sharpen_threshold"
 DEATH_EVENT_WEAPON_MIN_SCORE = 0.80
 DEATH_EVENT_WEAPON_MIN_SCORE_OBS = None
 DEATH_EVENT_WEAPON_MIN_MARGIN = 0.08
-DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS = False  # 後続Phase用。現時点では発話に接続しません。
+DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS = True  # accepted=Trueのテンプレート結果だけカテゴリ固定文へ接続します。
 DEATH_EVENT_REACTION_PHRASES = (
     "今のはきついですね。",
     "これは悔しいですね。",

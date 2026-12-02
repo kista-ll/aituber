@@ -90,7 +90,7 @@ LLMを使用せず直接TTS（音声合成）を呼び出すため、通常会�
 | `SHIZUKU_ADDRESS_STRONG_KEYWORDS` | `("しずく", "雫", ...)` | 単独で呼びかけとして扱う強一致キーワードです。 |
 | `SHIZUKU_ADDRESS_WEAK_KEYWORDS` | `("しず", "静岡", ...)` | 文脈語がある場合だけ呼びかけとして扱う弱一致キーワードです。 |
 | `SHIZUKU_ADDRESS_CONTEXT_WORDS` | `("どう", "今の", ...)` | 弱一致を呼びかけ扱いにする文脈語です。 |
-| `STT_HOTWORDS` | `("しずく", "月野しずく", "しずくちゃん")` | faster-whisperへ渡す固有名詞ヒントです。STTが呼びかけを別表記へ誤認識しにくくします。 |
+| `STT_HOTWORDS` | `("月野しずく", "しずくちゃん")` | faster-whisperへ渡す固有名詞ヒントです。単独語を強く偏らせず呼びかけの誤挿入を抑えます。 |
 | `LLM_ADDRESS_RESPONSE_MAX_CHARS` | `160` | 呼びかけLLM応答だけに使う最大文字数です。 |
 | `LLM_ADDRESS_RESPONSE_MAX_SENTENCES` | `4` | 呼びかけLLM応答の最大文数です。 |
 | `STREAMER_KEYWORD_FIXED_RESPONSE_ENABLED` | `True` | 自己紹介などの定型キーワード固定応答を有効にします。 |
@@ -126,7 +126,7 @@ LLMを使用せず直接TTS（音声合成）を呼び出すため、通常会�
 | `静岡に行きたい` | 呼びかけにしない |
 | `続くと思う` | 呼びかけにしない |
 
-STTが「しずく」を `静く` と認識した場合は強一致で吸収します。`続く` は通常の文章にも現れるため弱一致のまま扱い、`どう` や `今の` などの文脈語がある場合だけ呼びかけになります。
+STTが「しずく」を `静く` と認識した場合は強一致で吸収します。強一致は単独、文頭、または「ねえ、しずく」のような呼びかけ位置にある場合だけ成立します。`続く` は通常の文章にも現れるため弱一致のまま扱い、`どう` や `今の` などの文脈語がある場合だけ呼びかけになります。
 
 定型キーワード固定応答の例:
 
@@ -244,7 +244,7 @@ Phase7の低頻度キャラ崩壊モードは実装済みですが、既定で�
 | `DEATH_EVENT_WEAPON_MIN_SCORE` | `0.80` | 武器名テンプレートを採用する最低スコアです。 |
 | `DEATH_EVENT_WEAPON_MIN_SCORE_OBS` | `None` | OBS入力時だけ最低スコアを上書きします。 |
 | `DEATH_EVENT_WEAPON_MIN_MARGIN` | `0.08` | bestとsecond bestの差がこれ未満なら `unknown` にします。 |
-| `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS` | `False` | 後続Phase用です。現時点ではテンプレート結果を発話に接続しません。 |
+| `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS` | `False` | `accepted=True`の武器テンプレート結果だけカテゴリ固定文へ接続します。 |
 | `DEATH_EVENT_CATEGORY_DEBUG_LOG` | `False` | カテゴリ推定の詳細ログを出します。 |
 | `DEATH_EVENT_WEAPON_KEYWORDS` | `None` | 武器カテゴリ分岐をONにした場合だけ使います。 |
 | `DEATH_EVENT_REACTIONS_BY_CATEGORY` | `None` | `None` の場合は標準の死亡状況別固定文を使います。 |
@@ -397,7 +397,9 @@ OCRによる武器カテゴリ分岐は実験機能です。現時点ではOCR�
 
 ### 武器名テンプレート比較（実験機能）
 
-OCRで武器名を読む代わりに、死亡表示内の武器名ROIを切り出し、既知の武器名テンプレート画像と比較できます。これは任意文字列OCRではなく、既知候補から選ぶ画像分類として扱います。既定では `DEATH_EVENT_WEAPON_MATCH_ENABLED = False` で、ONにしても発話内容には使いません。まずはCSVとdebug画像で精度を確認してください。
+OCRで武器名を読む代わりに、死亡表示内の武器名ROIを切り出し、既知の武器名テンプレート画像と比較できます。これは任意文字列OCRではなく、既知候補から選ぶ画像分類として扱います。既定では `DEATH_EVENT_WEAPON_MATCH_ENABLED = False` です。まずはCSVとdebug画像で精度を確認してください。
+
+Phase Cでは `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS = True` の時だけ、`accepted=True`になった高信頼なテンプレート結果を武器カテゴリ固定文へ接続します。`low_score`、`low_margin`、テンプレート未登録、ROI未設定の場合は武器名を推測せず、従来の死亡状況別固定文へフォールバックします。武器名そのものを発話で断定することはありません。
 
 テンプレートは `assets/templates/weapons/weapons.json` で管理します。
 
@@ -416,8 +418,9 @@ OCRで武器名を読む代わりに、死亡表示内の武器名ROIを切り�
 
 ```python
 DEATH_EVENT_WEAPON_MATCH_ENABLED = True
-DEATH_EVENT_WEAPON_NAME_ROI = (0.40, 0.30, 0.62, 0.45)
-DEATH_EVENT_WEAPON_NAME_ROI_OBS = None
+DEATH_EVENT_WEAPON_NAME_ROI = (0.36, 0.325, 0.66, 0.39)
+DEATH_EVENT_WEAPON_NAME_ROI_OBS = (0.36, 0.325, 0.66, 0.39)
+DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS = True
 ```
 
 テンプレート作成用に武器名cropだけを保存できます。
@@ -444,7 +447,7 @@ python tools\evaluate_screen_events.py --samples assets\screen_samples --weapon-
 python tools\evaluate_screen_event_video.py C:\Users\y-aka\Videos\splatoon_battle_02.mp4 --compare 0.25 --weapon-template-match --weapon-roi 0.40,0.30,0.62,0.45 --csv screen_event_video_weapon_eval.csv
 ```
 
-CSVでは `weapon_best_score`, `weapon_match_margin`, `weapon_match_reason`, `weapon_id`, `weapon_display_name`, `weapon_template_category` を確認します。`best_score` が高くても `margin` が小さい場合は似たテンプレートと迷っているため `unknown` 扱いにします。発話に接続する場合は後続Phaseで `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS=True` を検討しますが、十分に高信頼な結果だけを使ってください。
+CSVでは `weapon_best_score`, `weapon_match_margin`, `weapon_match_reason`, `weapon_id`, `weapon_display_name`, `weapon_template_category` を確認します。`best_score` が高くても `margin` が小さい場合は似たテンプレートと迷っているため `unknown` 扱いにします。発話に接続する場合も `DEATH_EVENT_USE_WEAPON_TEMPLATE_REACTIONS=True` とし、十分に高信頼な結果だけを使ってください。
 
 ### 入力取得の設計メモ
 

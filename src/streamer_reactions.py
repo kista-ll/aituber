@@ -197,6 +197,21 @@ def _first_keyword_match(text: str, keywords: Iterable[str]) -> str:
     return matched[0] if matched else ""
 
 
+def _first_address_keyword_match(text: str, keywords: Iterable[str]) -> str:
+    address_prefixes = ("ねえ", "ねぇ", "あの", "あのさ", "ちょっと")
+    separators = "、,。.!！?？:："
+    for keyword in keywords:
+        normalized_keyword = normalize_streamer_text(keyword)
+        if not normalized_keyword:
+            continue
+        if text == normalized_keyword or text.startswith(normalized_keyword):
+            return str(keyword)
+        for prefix in address_prefixes:
+            if text.startswith(prefix) and text[len(prefix):].lstrip(separators).startswith(normalized_keyword):
+                return str(keyword)
+    return ""
+
+
 def _weak_context_match(normalized_text: str, context_words: Iterable[str]) -> str:
     for context_word in context_words:
         normalized_context = normalize_streamer_text(context_word)
@@ -215,7 +230,7 @@ def classify_address_match(normalized_text: str, cfg) -> Dict[str, Any]:
         if keyword not in strong_keywords:
             strong_keywords.append(keyword)
 
-    strong_match = _first_keyword_match(normalized_text, strong_keywords)
+    strong_match = _first_address_keyword_match(normalized_text, strong_keywords)
     if strong_match:
         return {
             "address_match_type": "strong",
