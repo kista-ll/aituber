@@ -6,6 +6,9 @@ import re
 import time
 import sys
 import os
+from pathlib import Path
+
+from twitch_tokens import TwitchAuthorizationError, TwitchOAuthUnavailable, TwitchTokens
 
 # パスを追加して単体テスト時に config をインポートできるようにする
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,6 +19,8 @@ except ImportError:
     print("Error: Could not import config. Make sure config/config.py exists.")
     sys.exit(1)
 
+TOKEN_PATH = Path(__file__).resolve().parents[1] / "config" / "twitch_oauth.json"
+
 URL_PATTERN = re.compile(r'https?://\S+')
 
 class TwitchCommentReader:
@@ -25,6 +30,7 @@ class TwitchCommentReader:
         self.running = False
         self.thread = None
         self.sock = None
+        self.stop_event = threading.Event()
 
     def start(self):
         if not self.config.TWITCH_COMMENT_ENABLED:
@@ -35,9 +41,9 @@ class TwitchCommentReader:
             raise ValueError("[Twitch] Error: TWITCH_CHANNEL_NAME is not set in config.")
         if not getattr(self.config, 'TWITCH_BOT_USERNAME', ''):
             raise ValueError("[Twitch] Error: TWITCH_BOT_USERNAME is not set in config.")
-        if not self.config.TWITCH_ACCESS_TOKEN:
-            raise ValueError("[Twitch] Error: TWITCH_ACCESS_TOKEN is not set in config.")
-
+        if self.thread and self.thread.is_alive():
+            return
+        self.stop_event.clear()
         self.running = True
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -45,6 +51,7 @@ class TwitchCommentReader:
 
     def stop(self):
         self.running = False
+        self.stop_event.set()
         if self.sock:
             try:
                 self.sock.shutdown(socket.SHUT_RDWR)
@@ -57,21 +64,24 @@ class TwitchCommentReader:
 
     def _run(self):
         tls_context = ssl.create_default_context()
+        tokens = TwitchTokens(self.config, TOKEN_PATH)
         while self.running:
             try:
+                access_token = tokens.valid_access_token()
+                if not self.running:
+                    break
                 host = "irc.chat.twitch.tv"
                 with socket.create_connection((host, 6697), timeout=10) as raw_socket:
                     with tls_context.wrap_socket(raw_socket, server_hostname=host) as secure_socket:
                         if not self.running:
                             break
                         self.sock = secure_socket
-                        secure_socket.settimeout(300)
-                        token = self.config.TWITCH_ACCESS_TOKEN
-                        if not token.startswith('oauth:'):
-                            token = f"oauth:{token}"
+                        secure_socket.settimeout(30)
+                        validate_at = time.monotonic() + 3600
+                        token = f"oauth:{access_token}"
 
                         # Nickname using TWITCH_BOT_USERNAME
-                        nick = self.config.TWITCH_BOT_USERNAME.lower()
+                        nick = tokens.login
                         channel = f"#{self.config.TWITCH_CHANNEL_NAME.lower()}"
 
                         self.sock.sendall(f"PASS {token}\r\n".encode('utf-8'))
@@ -80,6 +90,11 @@ class TwitchCommentReader:
 
                         buffer = b""
                         while self.running:
+                            if time.monotonic() >= validate_at:
+                                if tokens.valid_access_token() != access_token:
+                                    print("[Twitch] Access token renewed. Reconnecting.", flush=True)
+                                    break
+                                validate_at = time.monotonic() + 3600
                             try:
                                 resp = self.sock.recv(2048)
                                 if not resp:
@@ -97,18 +112,26 @@ class TwitchCommentReader:
                                 continue
                             except socket.error:
                                 break
+            except TwitchAuthorizationError as error:
+                print(f"[Twitch] Authorization stopped: {error} Check configuration or reauthorize.", flush=True)
+                self.running = False
+            except TwitchOAuthUnavailable as error:
+                if self.running:
+                    print(f"[Twitch] {error}", flush=True)
             except Exception as e:
                 if self.running:
                     print(f"[Twitch] Connection error: {e}")
-            
+
             finally:
                 self.sock = None
 
             if self.running:
                 print("[Twitch] Disconnected. Reconnecting in 5 seconds...")
-                time.sleep(5)
+                self.stop_event.wait(5)
 
     def _process_line(self, line):
+        if re.match(r"^:\S+ NOTICE \* :(?:Login authentication failed|Improperly formatted auth)$", line, re.IGNORECASE):
+            raise TwitchAuthorizationError("Twitch IRC rejected the login.")
         if line.startswith('PING'):
             self.sock.sendall(f"PONG {line.split()[1]}\r\n".encode('utf-8'))
             return
@@ -153,8 +176,6 @@ if __name__ == "__main__":
         missing_configs.append("TWITCH_CHANNEL_NAME")
     if not getattr(cfg, 'TWITCH_BOT_USERNAME', ''):
         missing_configs.append("TWITCH_BOT_USERNAME")
-    if not getattr(cfg, 'TWITCH_ACCESS_TOKEN', ''):
-        missing_configs.append("TWITCH_ACCESS_TOKEN")
         
     if missing_configs:
         print("Error: Missing required Twitch configuration.")
@@ -170,8 +191,8 @@ if __name__ == "__main__":
     try:
         reader.start()
         print("Press Ctrl+C to stop.")
-        while True:
-            time.sleep(1)
+        while reader.thread and reader.thread.is_alive():
+            reader.thread.join(timeout=1)
     except KeyboardInterrupt:
         print("\nStopping...")
         reader.stop()

@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 audio_cache/
 config/config.py
+config/twitch_oauth.json
+config/twitch_oauth.lock
+config/.twitch-oauth-*.tmp
 screen_event_eval*.csv
 screen_event_video_eval*.csv
 screen_event_*_eval*.csv

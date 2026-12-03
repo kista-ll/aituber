@@ -161,6 +161,20 @@ Phase7の低頻度キャラ崩壊モードは実装済みですが、既定で�
 | `TWITCH_COMMENT_PRIORITY` | `True` | `True` では応答可能なコメントを画面イベント・配信者の発話より優先します。`False` では、発話がなく、処理できる画面イベントもないときにコメントを処理します。 |
 | `TWITCH_COMMENT_COOLDOWN_SEC` | `3.0` | Twitchコメント応答の最短間隔です。 |
 
+### Twitch OAuthトークンの自動更新
+
+Device Code Flowを使うPublicアプリでは、認可時に返る `access_token` と `refresh_token` を、同じアプリのClient IDとともにローカルの `config/config.py` に設定します。
+
+```python
+TWITCH_CLIENT_ID = "登録済みPublicアプリのClient ID"
+TWITCH_ACCESS_TOKEN = "ユーザーアクセストークン"
+TWITCH_REFRESH_TOKEN = "同じ認可のリフレッシュトークン"
+```
+
+Twitch受信は起動時・再接続時と接続中は約1時間ごとにトークンを検証します。無効になった場合は更新し、新しいトークンを `config/twitch_oauth.json` に保存してから接続します。このファイルは同じClient IDとBotログイン名の設定値より優先されます。GUI本体と受信単体テストのどちらも同じファイルを使います。
+
+`[Twitch] Authorization stopped` が出た場合は、Botログイン名と `chat:read` を確認してください。再認可が必要な場合はAITuberを終了し、新しく取得した値で `config/config.py` を更新してから、古い `config/twitch_oauth.json` を削除して再起動します。アクセストークンだけを設定する従来の方法でも受信できます。トークンを含むファイルはGit管理外です。
+
 ## GAME_MODE
 
 `GAME_MODE` で通常配信と対戦ゲーム中の応答方針を切り替えます。変更後はアプリを再起動してください。
